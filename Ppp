@@ -1,0 +1,658 @@
+-- 🛡️ [نظام منع التكرار والتشغيل المستقر لـ WELL]
+if _G.__WELL_GLOBAL_MUTEX then
+	pcall(function()
+		if _G.__well_kill then
+			_G.__well_kill()
+		end
+	end)
+	task.wait(0.01)
+end
+
+_G.__WELL_GLOBAL_MUTEX = true
+
+local CORE_CODE = [==[
+if _G.__well_kill then
+  pcall(_G.__well_kill)
+  task.wait(0.01)
+end
+
+local Players = game:GetService("Players")
+local TweenService = game:GetService("TweenService")
+local TeleportService = game:GetService("TeleportService")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local BRAND = "WELL DEVICE SPOOFER"
+local DISPLAY = {Console = "🎮  Console", Mobile = "📱  Mobile", PC = "🖥  PC"}
+
+-- 🌈 ألوان WELL الفخمة (قوس قزح)
+local C = {
+  rainbowHighlight = Color3.fromRGB(0, 255, 170),
+  rainbowAccent = Color3.fromRGB(180, 90, 255),
+  bg = Color3.fromRGB(10, 12, 18),
+  card = Color3.fromRGB(18, 22, 34),
+  off = Color3.fromRGB(35, 45, 65),
+  text = Color3.fromRGB(240, 248, 255),
+  dim = Color3.fromRGB(140, 160, 190),
+  activeGreen = Color3.fromRGB(0, 210, 115),
+  activeRed = Color3.fromRGB(215, 35, 55),
+}
+
+local RAINBOW_SEQ = ColorSequence.new({
+  ColorSequenceKeypoint.new(0.00, Color3.fromRGB(255, 60, 80)),
+  ColorSequenceKeypoint.new(0.17, Color3.fromRGB(255, 155, 40)),
+  ColorSequenceKeypoint.new(0.33, Color3.fromRGB(255, 235, 60)),
+  ColorSequenceKeypoint.new(0.50, Color3.fromRGB(50, 255, 130)),
+  ColorSequenceKeypoint.new(0.67, Color3.fromRGB(40, 210, 255)),
+  ColorSequenceKeypoint.new(0.83, Color3.fromRGB(130, 90, 255)),
+  ColorSequenceKeypoint.new(1.00, Color3.fromRGB(255, 70, 200)),
+})
+
+_G.__dm_killed = false
+local conns = {}
+local function keep(c)
+  if c then table.insert(conns, c) end
+  return c
+end
+
+local activeGuiInstance = nil
+
+_G.__well_kill = function()
+  _G.__dm_killed = true
+  _G.__WELL_GLOBAL_MUTEX = nil
+  for _, c in ipairs(conns) do
+    pcall(function() c:Disconnect() end)
+  end
+  pcall(function() RunService:UnbindFromRenderStep("WELL_Device_Drive") end)
+  if activeGuiInstance then
+    pcall(function() activeGuiInstance:Destroy() end)
+    activeGuiInstance = nil
+  end
+end
+
+local function setTargetDevice(device)
+  if device == "Pc" or device == "pc" then device = "PC" end
+  if writefile then
+    pcall(writefile, "sys_cfg_v5_cache.bin", device)
+    pcall(writefile, "well_device.txt", device)
+  end
+  _G.TargetDevice = device
+end
+
+local function getTargetDevice()
+  local d = _G.TargetDevice
+  if d == "Pc" or d == "pc" then d = "PC" end
+  if (d == nil or d == "") and type(isfile) == "function" and type(readfile) == "function" then
+    for _, fname in ipairs({"well_device.txt", "sys_cfg_v5_cache.bin"}) do
+      local ok, v = pcall(function()
+        if isfile(fname) then return readfile(fname) end
+      end)
+      if ok and type(v) == "string" then
+        v = v:gsub("%s+", "")
+        if v == "Pc" or v == "pc" then v = "PC" end
+        if v == "Console" or v == "Mobile" or v == "PC" then
+          d = v
+          _G.TargetDevice = v
+          break
+        end
+      end
+    end
+  end
+  return d or "PC"
+end
+
+local function randomName()
+  local text = ""
+  for _ = 1, math.random(10, 16) do
+    text = text .. string.char(math.random(97, 122))
+  end
+  return text
+end
+
+local lockSeen = setmetatable({}, {__mode = "k"})
+local lockOn, cursorRef = false, nil
+local function applyCursor()
+  if cursorRef then cursorRef.Visible = lockOn end
+end
+
+local function forceAncestors(inst)
+  local p = inst.Parent
+  while p and p ~= game do
+    if p:IsA("ScreenGui") then
+      if not p.Enabled then p.Enabled = true end
+      if not lockSeen[p] then
+        lockSeen[p] = true
+        keep(p:GetPropertyChangedSignal("Enabled"):Connect(function()
+          if not p.Enabled and not _G.__dm_killed then p.Enabled = true end
+        end))
+      end
+      break
+    elseif p:IsA("GuiObject") then
+      if not p.Visible then p.Visible = true end
+      if not lockSeen[p] then
+        lockSeen[p] = true
+        keep(p:GetPropertyChangedSignal("Visible"):Connect(function()
+          if not p.Visible and not _G.__dm_killed then p.Visible = true end
+        end))
+      end
+    end
+    p = p.Parent
+  end
+end
+
+local function lockFix(inst)
+  if lockSeen[inst] then return end
+  local n = inst.Name
+  if n ~= "ConsoleButton" and n ~= "ShiftLockArea" and n ~= "Toggle" and n ~= "MouseLockedCursor" then return end
+  if not inst:IsA("GuiObject") then return end
+  if n == "ConsoleButton" then
+    lockSeen[inst] = true
+    inst.Visible = false
+  elseif n == "ShiftLockArea" then
+    lockSeen[inst] = true
+    inst.Visible = true
+    keep(inst:GetPropertyChangedSignal("Visible"):Connect(function()
+      if not inst.Visible and not _G.__dm_killed then inst.Visible = true end
+    end))
+    forceAncestors(inst)
+  elseif n == "Toggle" and inst.Parent and inst.Parent.Name == "ShiftLockArea" then
+    lockSeen[inst] = true
+    inst.Visible = true
+    keep(inst:GetPropertyChangedSignal("Visible"):Connect(function()
+      if not inst.Visible and not _G.__dm_killed then inst.Visible = true end
+    end))
+    forceAncestors(inst)
+    if inst:IsA("GuiButton") then
+      keep(inst.MouseButton1Click:Connect(function()
+        lockOn = not lockOn
+        applyCursor()
+      end))
+    end
+  elseif n == "MouseLockedCursor" then
+    lockSeen[inst] = true
+    cursorRef = inst
+    inst.Visible = lockOn
+    keep(inst:GetPropertyChangedSignal("Visible"):Connect(function()
+      if inst.Visible ~= lockOn and not _G.__dm_killed then inst.Visible = lockOn end
+    end))
+  end
+end
+
+local function watchLock()
+  local lp = Players.LocalPlayer
+  if not lp then return end
+  task.spawn(function()
+    local pg = lp:FindFirstChild("PlayerGui") or lp:WaitForChild("PlayerGui")
+    keep(pg.DescendantAdded:Connect(function(d) pcall(lockFix, d) end))
+    for _, d in ipairs(pg:GetDescendants()) do pcall(lockFix, d) end
+  end)
+end
+
+local DEVICE_KEYS = {"Device", "Platform", "DeviceType", "DeviceName", "InputDevice", "Platform_", "CurrentDevice", "CurrentPlatform", "PlayerDevice", "PlayerPlatform"}
+local function isDevValue(v) return v == "Mobile" or v == "PC" or v == "Console" end
+
+local function unlockTable(t)
+  if type(isreadonly) == "function" and type(setreadonly) == "function" then
+    local okR, ro = pcall(isreadonly, t)
+    if okR and ro then pcall(setreadonly, t, false) end
+  elseif type(make_writeable) == "function" then
+    pcall(make_writeable, t)
+  end
+end
+
+local function patchTable(obj, device)
+  local patched = 0
+  for _, keyName in ipairs(DEVICE_KEYS) do
+    local okK, cur = pcall(rawget, obj, keyName)
+    if okK and isDevValue(cur) and cur ~= device then
+      unlockTable(obj)
+      if pcall(rawset, obj, keyName, device) then
+        patched = patched + 1
+      end
+    end
+  end
+  return patched
+end
+
+local function spoofDeviceInGc(device)
+  if not device then return end
+  if type(getgc) == "function" then
+    pcall(function()
+      for _, obj in ipairs(getgc(true)) do
+        if type(obj) == "table" then
+          patchTable(obj, device)
+        end
+      end
+    end)
+  end
+end
+
+local function getGuiParent()
+  if typeof(gethui) == "function" then
+    local ok, ui = pcall(gethui)
+    if ok and ui then return ui end
+  end
+  local CoreGui = game:GetService("CoreGui")
+  local localPlayer = Players.LocalPlayer
+  return CoreGui:FindFirstChild("RobloxGui") or (localPlayer and localPlayer:WaitForChild("PlayerGui"))
+end
+
+local function well_installHooks()
+  if _G.__well_hooked or type(hookmetamethod) ~= "function" then return end
+  _G.__well_hooked = true
+  pcall(function()
+    local UIS = game:GetService("UserInputService")
+    local wrap = type(newcclosure) == "function" and newcclosure or function(f) return f end
+    local oldIdx
+    oldIdx = hookmetamethod(game, "__index", wrap(function(self, key)
+      if _G.__well_hookoff then return oldIdx(self, key) end
+      if self == UIS and type(key) == "string" then
+        local dev = _G.TargetDevice
+        if dev and (key == "TouchEnabled" or key == "KeyboardEnabled" or key == "MouseEnabled" or key == "GamepadEnabled") then
+          if key == "TouchEnabled" then return dev == "Mobile" end
+          if key == "GamepadEnabled" then return dev == "Console" end
+          return dev == "PC"
+        end
+      end
+      return oldIdx(self, key)
+    end))
+  end)
+end
+
+-- ⚡ [التنفيذ الفوري]
+local initDev = getTargetDevice()
+if initDev then
+  _G.TargetDevice = initDev
+  well_installHooks()
+  spoofDeviceInGc(initDev)
+  task.spawn(watchLock)
+end
+
+local function well_queueReload()
+  if type(queue_on_teleport) ~= "function" then return end
+  local dev = _G.TargetDevice or "PC"
+  local code = "_G.TargetDevice = '" .. tostring(dev) .. "'; "
+    .. "pcall(function() local f = readfile('WELL_Device_core.lua'); if f then loadstring(f)() end end)"
+  pcall(queue_on_teleport, code)
+end
+
+-- ================= 🎯 منطق الاسست (Assist) =================
+local localPlayer = Players.LocalPlayer
+local currentCharacter = localPlayer and (localPlayer.Character or localPlayer.CharacterAdded:Wait())
+local currentHumanoid = currentCharacter and currentCharacter:WaitForChild("Humanoid")
+local assistPower = 55
+local assistEnabled = false
+local assistStrength = 48
+local maxAssistDistance = 10
+
+if localPlayer then
+  keep(localPlayer.CharacterAdded:Connect(function(char)
+    currentCharacter = char
+    char:WaitForChild("HumanoidRootPart")
+    currentHumanoid = char:WaitForChild("Humanoid")
+  end))
+end
+
+local function hasGreenHighlight(model)
+  for _, descendant in ipairs(model:GetDescendants()) do
+    if descendant:IsA("Highlight") then
+      local c = descendant.FillColor
+      if c.G > c.R and c.G > c.B then
+        return true
+      end
+    end
+  end
+  return false
+end
+
+keep(RunService.RenderStepped:Connect(function()
+  if _G.__dm_killed or not assistEnabled then return end
+  local lp = Players.LocalPlayer
+  local char = lp and lp.Character
+  if not char or not char:FindFirstChildOfClass("Tool") then return end
+
+  local root = char:FindFirstChild("HumanoidRootPart")
+  local hum = char:FindFirstChild("Humanoid")
+  if not root or not hum then return end
+
+  local closestDist = math.huge
+  local closestPlayer = nil
+
+  for _, plr in ipairs(Players:GetPlayers()) do
+    if plr ~= lp and plr.Character then
+      local tRoot = plr.Character:FindFirstChild("HumanoidRootPart")
+      local tHum = plr.Character:FindFirstChild("Humanoid")
+      if tRoot and tHum and tHum.Health > 0 and not hasGreenHighlight(plr.Character) then
+        local dist = (root.Position - tRoot.Position).Magnitude
+        if dist <= maxAssistDistance and dist < closestDist then
+          closestDist = dist
+          closestPlayer = plr
+        end
+      end
+    end
+  end
+
+  if not closestPlayer or not closestPlayer.Character then return end
+  local targetPart = closestPlayer.Character:FindFirstChild("Head") or closestPlayer.Character:FindFirstChild("HumanoidRootPart")
+  if not targetPart or hum.MoveDirection.Magnitude <= 0.1 then return end
+
+  local targetPos = targetPart.Position
+  local dir = (Vector3.new(targetPos.X, root.Position.Y, targetPos.Z) - root.Position).Unit
+  local alpha = math.clamp((assistStrength / 100), 0, 0.75)
+  hum:Move(hum.MoveDirection:Lerp(dir, alpha).Unit, false)
+end))
+
+-- ================= 🌈 واجهة WELL الفخمة وصفحاتها =================
+do
+  local function mk(class, props, parent)
+    local o = Instance.new(class)
+    for k, v in pairs(props) do o[k] = v end
+    if parent then o.Parent = parent end
+    return o
+  end
+  local function corner(o, r) return mk("UICorner", {CornerRadius = UDim.new(0, r)}, o) end
+  local function stroke(o, col, th, tr) return mk("UIStroke", {Color = col, Thickness = th, Transparency = tr}, o) end
+  local function tw(o, t, props) TweenService:Create(o, TweenInfo.new(t), props):Play() end
+
+  local gui = mk("ScreenGui", {Name = randomName(), ResetOnSpawn = false, IgnoreGuiInset = true,
+    ZIndexBehavior = Enum.ZIndexBehavior.Sibling, DisplayOrder = 999})
+  if syn and typeof(syn.protect_gui) == "function" then pcall(syn.protect_gui, gui) end
+  gui.Parent = getGuiParent()
+  activeGuiInstance = gui
+  keep(gui)
+
+  -- 🔔 شريط إشعار حالة الاسست (يعلمك إذا اشتغل أو طفى)
+  local notifyToken = 0
+  local toast = mk("Frame", {Name = randomName(), Size = UDim2.fromOffset(230, 34),
+    Position = UDim2.new(0.5, -115, 0, -45), BackgroundColor3 = C.card, BackgroundTransparency = 0.1,
+    BorderSizePixel = 0, Visible = false, ZIndex = 50}, gui)
+  corner(toast, 10)
+  local toastStroke = stroke(toast, C.rainbowHighlight, 1.8, 0.1)
+  local toastLabel = mk("TextLabel", {Size = UDim2.new(1, -12, 1, 0), Position = UDim2.fromOffset(6, 0),
+    BackgroundTransparency = 1, Text = "", TextColor3 = C.text, TextSize = 12,
+    Font = Enum.Font.GothamBold, ZIndex = 51}, toast)
+
+  local function showAssistStatus(isOn)
+    notifyToken = notifyToken + 1
+    local currentToken = notifyToken
+    if isOn then
+      toastLabel.Text = "✅ تم تشغيل الاسست (ASSIST ON)"
+      toastLabel.TextColor3 = C.rainbowHighlight
+      toastStroke.Color = C.rainbowHighlight
+      print("[WELL] ✅ Assist: ON (تم تشغيل الاسست)")
+    else
+      toastLabel.Text = "⛔ تم إطفاء الاسست (ASSIST OFF)"
+      toastLabel.TextColor3 = Color3.fromRGB(255, 95, 110)
+      toastStroke.Color = C.activeRed
+      print("[WELL] ⛔ Assist: OFF (تم إطفاء الاسست)")
+    end
+    toast.Visible = true
+    toast.Position = UDim2.new(0.5, -115, 0, -45)
+    tw(toast, 0.2, {Position = UDim2.new(0.5, -115, 0, 14)})
+    task.delay(1.8, function()
+      if _G.__dm_killed or currentToken ~= notifyToken then return end
+      local outTween = TweenService:Create(toast, TweenInfo.new(0.2), {Position = UDim2.new(0.5, -115, 0, -45)})
+      outTween:Play()
+      outTween.Completed:Once(function()
+        if currentToken == notifyToken then
+          toast.Visible = false
+        end
+      end)
+    end)
+  end
+
+  local wellBtn = mk("TextButton", {Name = randomName(), Size = UDim2.fromOffset(50, 50),
+    Position = UDim2.new(0, 15, 0.3, 0), BackgroundColor3 = Color3.new(1, 1, 1), BackgroundTransparency = 0.15,
+    Text = "WELL", TextSize = 13, Font = Enum.Font.GothamBlack, TextColor3 = C.text, AutoButtonColor = false,
+    Active = true, Draggable = true}, gui)
+  corner(wellBtn, 25)
+  local wellStroke = stroke(wellBtn, Color3.new(1, 1, 1), 2.2, 0.05)
+  local wellGrad = mk("UIGradient", {Color = RAINBOW_SEQ}, wellBtn)
+  local wellStrokeGrad = mk("UIGradient", {Color = RAINBOW_SEQ}, wellStroke)
+
+  local W, H = 295, 290
+  local panel = mk("Frame", {Name = randomName(), Size = UDim2.fromOffset(W, H),
+    Position = UDim2.new(0.5, -W / 2, 0.5, -H / 2), BackgroundColor3 = C.bg, BackgroundTransparency = 0.12,
+    BorderSizePixel = 0, Visible = false, ClipsDescendants = true, Active = true, Draggable = true}, gui)
+  corner(panel, 16)
+  local panelStroke = stroke(panel, Color3.new(1, 1, 1), 2, 0.1)
+  local panelStrokeGrad = mk("UIGradient", {Color = RAINBOW_SEQ}, panelStroke)
+  local panelGrad = mk("UIGradient", {Rotation = 45, Transparency = NumberSequence.new(0.78), Color = RAINBOW_SEQ}, panel)
+
+  local top = mk("Frame", {Size = UDim2.new(1, 0, 0, 40), BackgroundTransparency = 1}, panel)
+  local titleLbl = mk("TextLabel", {Size = UDim2.new(1, -44, 1, 0), Position = UDim2.fromOffset(12, 0),
+    BackgroundTransparency = 1, Text = BRAND, TextColor3 = Color3.new(1, 1, 1), TextSize = 13,
+    Font = Enum.Font.GothamBlack, TextXAlignment = Enum.TextXAlignment.Left}, top)
+  local titleGrad = mk("UIGradient", {Color = RAINBOW_SEQ}, titleLbl)
+
+  local closeBtn = mk("TextButton", {Size = UDim2.fromOffset(26, 26), Position = UDim2.new(1, -34, 0, 7),
+    BackgroundColor3 = C.off, BackgroundTransparency = 0.35, Text = "✕", TextColor3 = C.text, TextSize = 12, Font = Enum.Font.GothamBold}, top)
+  corner(closeBtn, 8)
+  stroke(closeBtn, Color3.new(1, 1, 1), 1, 0.5)
+
+  -- 📑 شريط الصفحات (Device | اسست)
+  local tabBar = mk("Frame", {Size = UDim2.new(1, -24, 0, 32), Position = UDim2.fromOffset(12, 42),
+    BackgroundColor3 = C.card, BackgroundTransparency = 0.35, BorderSizePixel = 0}, panel)
+  corner(tabBar, 10)
+  local tabStroke = stroke(tabBar, Color3.new(1, 1, 1), 1.2, 0.35)
+  local tabStrokeGrad = mk("UIGradient", {Color = RAINBOW_SEQ}, tabStroke)
+  mk("UIListLayout", {FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 6),
+    HorizontalAlignment = Enum.HorizontalAlignment.Center, VerticalAlignment = Enum.VerticalAlignment.Center}, tabBar)
+
+  local devPage = mk("ScrollingFrame", {Position = UDim2.fromOffset(12, 82), Size = UDim2.new(1, -24, 1, -92),
+    BackgroundTransparency = 1, BorderSizePixel = 0, ScrollBarThickness = 2, AutomaticCanvasSize = Enum.AutomaticSize.Y, Visible = true}, panel)
+  mk("UIListLayout", {Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder}, devPage)
+
+  local assistPage = mk("ScrollingFrame", {Position = UDim2.fromOffset(12, 82), Size = UDim2.new(1, -24, 1, -92),
+    BackgroundTransparency = 1, BorderSizePixel = 0, ScrollBarThickness = 2, AutomaticCanvasSize = Enum.AutomaticSize.Y, Visible = false}, panel)
+  mk("UIListLayout", {Padding = UDim.new(0, 10), SortOrder = Enum.SortOrder.LayoutOrder}, assistPage)
+
+  local function mkTabBtn(text, order)
+    local b = mk("TextButton", {Size = UDim2.new(0.47, 0, 0, 24), BackgroundColor3 = C.off, BackgroundTransparency = 0.3,
+      Text = text, TextColor3 = C.text, TextSize = 12, Font = Enum.Font.GothamBold, AutoButtonColor = false, LayoutOrder = order}, tabBar)
+    corner(b, 8)
+    return b
+  end
+
+  local devTabBtn = mkTabBtn("📱 الأجهزة", 1)
+  local assistTabBtn = mkTabBtn("🎯 اسست", 2)
+
+  local function switchTab(tabName)
+    devPage.Visible = (tabName == "Device")
+    assistPage.Visible = (tabName == "Assist")
+    if tabName == "Device" then
+      tw(devTabBtn, 0.12, {BackgroundColor3 = C.rainbowHighlight, BackgroundTransparency = 0.2})
+      devTabBtn.TextColor3 = Color3.new(0, 0, 0)
+      tw(assistTabBtn, 0.12, {BackgroundColor3 = C.off, BackgroundTransparency = 0.35})
+      assistTabBtn.TextColor3 = C.text
+    else
+      tw(assistTabBtn, 0.12, {BackgroundColor3 = C.rainbowHighlight, BackgroundTransparency = 0.2})
+      assistTabBtn.TextColor3 = Color3.new(0, 0, 0)
+      tw(devTabBtn, 0.12, {BackgroundColor3 = C.off, BackgroundTransparency = 0.35})
+      devTabBtn.TextColor3 = C.text
+    end
+  end
+
+  keep(devTabBtn.MouseButton1Click:Connect(function() switchTab("Device") end))
+  keep(assistTabBtn.MouseButton1Click:Connect(function() switchTab("Assist") end))
+
+  -- ===== محتوى صفحة الأجهزة =====
+  local targetDevice, pendingDevice = getTargetDevice(), nil
+  local rows = {}
+
+  local function refreshButtons()
+    for name, r in pairs(rows) do
+      if name == pendingDevice then
+        tw(r.Btn, 0.1, {BackgroundColor3 = C.rainbowHighlight, BackgroundTransparency = 0.2})
+        r.Text.Text = "⚡ جاري التطبيق الفوري..."
+        r.Text.TextColor3 = Color3.new(0, 0, 0)
+        tw(r.Stroke, 0.1, {Color = Color3.new(1, 1, 1), Transparency = 0})
+      elseif name == targetDevice then
+        tw(r.Btn, 0.1, {BackgroundColor3 = C.card, BackgroundTransparency = 0.15})
+        r.Text.Text = (DISPLAY[name] or name) .. "   ● مفعل"
+        r.Text.TextColor3 = C.rainbowHighlight
+        tw(r.Stroke, 0.1, {Color = Color3.new(1, 1, 1), Transparency = 0.1})
+      else
+        tw(r.Btn, 0.1, {BackgroundColor3 = C.card, BackgroundTransparency = 0.4})
+        r.Text.Text = DISPLAY[name] or name
+        r.Text.TextColor3 = C.text
+        tw(r.Stroke, 0.1, {Color = C.off, Transparency = 0.5})
+      end
+    end
+  end
+
+  local function rejoinAndApply(deviceName, label)
+    targetDevice = deviceName
+    setTargetDevice(deviceName)
+    pendingDevice = nil
+    label.Text = "⚡ جارٍ إعادة الدخول..."
+    refreshButtons()
+
+    spoofDeviceInGc(deviceName)
+    well_queueReload()
+
+    task.spawn(function()
+      task.wait(0.25)
+      local ok = pcall(function()
+        TeleportService:Teleport(game.PlaceId, Players.LocalPlayer)
+      end)
+      if not ok then
+        pcall(function()
+          TeleportService:TeleportToPlaceInstance(game.PlaceId, game.JobId, Players.LocalPlayer)
+        end)
+      end
+    end)
+  end
+
+  for order, name in ipairs({"Console", "Mobile", "PC"}) do
+    local btn = mk("TextButton", {Size = UDim2.new(1, 0, 0, 44), BackgroundColor3 = C.card, BackgroundTransparency = 0.4,
+      Text = "", AutoButtonColor = false, LayoutOrder = order}, devPage)
+    corner(btn, 10)
+    local st = stroke(btn, C.off, 1.4, 0.5)
+    local stGrad = mk("UIGradient", {Color = RAINBOW_SEQ}, st)
+    local label = mk("TextLabel", {Size = UDim2.new(1, -20, 1, 0), Position = UDim2.fromOffset(12, 0), BackgroundTransparency = 1,
+      Text = DISPLAY[name], TextColor3 = C.text, TextSize = 13, Font = Enum.Font.GothamBold,
+      TextXAlignment = Enum.TextXAlignment.Left}, btn)
+    rows[name] = {Btn = btn, Stroke = st, StrokeGrad = stGrad, Text = label}
+    keep(btn.MouseButton1Click:Connect(function()
+      if targetDevice == name then return end
+      if pendingDevice == name then
+        rejoinAndApply(name, label)
+      else
+        pendingDevice = name
+        refreshButtons()
+      end
+    end))
+  end
+
+  -- ===== محتوى صفحة اسست (Assist) =====
+  local assistCard = mk("Frame", {Size = UDim2.new(1, 0, 0, 140), BackgroundColor3 = C.card, BackgroundTransparency = 0.25,
+    BorderSizePixel = 0, LayoutOrder = 1}, assistPage)
+  corner(assistCard, 12)
+  local assistCardStroke = stroke(assistCard, Color3.new(1, 1, 1), 1.5, 0.2)
+  local assistCardGrad = mk("UIGradient", {Color = RAINBOW_SEQ}, assistCardStroke)
+
+  mk("TextLabel", {Size = UDim2.new(1, -20, 0, 26), Position = UDim2.fromOffset(10, 8),
+    BackgroundTransparency = 1, Text = "🎯 إعدادات الاسست (Assist)", TextColor3 = C.rainbowHighlight,
+    TextSize = 13, Font = Enum.Font.GothamBlack, TextXAlignment = Enum.TextXAlignment.Left}, assistCard)
+
+  local assistBtn = mk("TextButton", {Name = "assist", Size = UDim2.new(1, -20, 0, 44), Position = UDim2.fromOffset(10, 38),
+    BackgroundColor3 = C.off, BackgroundTransparency = 0.15, Text = "assist: OFF", TextColor3 = C.text,
+    TextSize = 16, Font = Enum.Font.GothamBold, AutoButtonColor = false}, assistCard)
+  corner(assistBtn, 10)
+  stroke(assistBtn, Color3.new(1, 1, 1), 1.2, 0.45)
+
+  local powerBtn = mk("TextButton", {Name = "RangeButton", Size = UDim2.new(1, -20, 0, 40), Position = UDim2.fromOffset(10, 90),
+    BackgroundColor3 = C.bg, BackgroundTransparency = 0.2, Text = "قوة الاسست: " .. assistPower .. "%",
+    TextColor3 = C.text, TextSize = 14, Font = Enum.Font.GothamBold, AutoButtonColor = false}, assistCard)
+  corner(powerBtn, 10)
+  stroke(powerBtn, Color3.new(1, 1, 1), 1.2, 0.45)
+
+  keep(assistBtn.MouseButton1Click:Connect(function()
+    assistEnabled = not assistEnabled
+    if assistEnabled then
+      assistBtn.Text = "assist: ON  ● شغال"
+      assistBtn.TextColor3 = Color3.new(0, 0, 0)
+      tw(assistBtn, 0.12, {BackgroundColor3 = C.activeGreen, BackgroundTransparency = 0.1})
+      showAssistStatus(true)
+    else
+      assistBtn.Text = "assist: OFF  ● مطفأ"
+      assistBtn.TextColor3 = C.text
+      tw(assistBtn, 0.12, {BackgroundColor3 = C.off, BackgroundTransparency = 0.15})
+      if currentHumanoid then
+        currentHumanoid:Move(Vector3.new(0, 0, 0))
+      end
+      showAssistStatus(false)
+    end
+  end))
+
+  keep(powerBtn.MouseButton1Click:Connect(function()
+    assistPower = assistPower + 15
+    if assistPower > 100 then
+      assistPower = 55
+    end
+    powerBtn.Text = "قوة الاسست: " .. assistPower .. "%"
+  end))
+
+  -- ===== تحريك ألوان قوس قزح =====
+  keep(task.spawn(function()
+    while not _G.__dm_killed do
+      local t = os.clock()
+      local rot = (t * 75) % 360
+      wellGrad.Rotation = rot
+      wellStrokeGrad.Rotation = rot
+      titleGrad.Rotation = rot * 0.5
+      tabStrokeGrad.Rotation = rot
+      if panel.Visible then
+        panelStrokeGrad.Rotation = rot
+        panelGrad.Rotation = (t * 35) % 360
+        assistCardGrad.Rotation = rot
+        for _, r in pairs(rows) do
+          if r.StrokeGrad then
+            r.StrokeGrad.Rotation = rot
+          end
+        end
+      end
+      task.wait(0.03)
+    end
+  end))
+
+  local scale = mk("UIScale", {Scale = 1}, panel)
+  local panelOpen = false
+  local function openPanel()
+    panelOpen = true
+    scale.Scale = 0.85
+    panel.Visible = true
+    TweenService:Create(scale, TweenInfo.new(0.15, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {Scale = 1}):Play()
+  end
+  local function closePanel()
+    panelOpen = false
+    pendingDevice = nil
+    refreshButtons()
+    local t = TweenService:Create(scale, TweenInfo.new(0.1), {Scale = 0.85})
+    t:Play()
+    t.Completed:Once(function() if not panelOpen then panel.Visible = false end end)
+  end
+
+  keep(wellBtn.MouseButton1Click:Connect(function() if panelOpen then closePanel() else openPanel() end end))
+  keep(closeBtn.MouseButton1Click:Connect(closePanel))
+  switchTab("Device")
+  refreshButtons()
+end
+]==]
+
+if writefile then
+	pcall(writefile, "WELL_Device_core.lua", CORE_CODE)
+	pcall(function()
+		if makefolder and isfolder and not isfolder("autoexec") then
+			pcall(makefolder, "autoexec")
+		end
+		writefile("autoexec/WELL_Device_core.lua", "pcall(function() local f = readfile('WELL_Device_core.lua'); if f then loadstring(f)() end end)")
+	end)
+end
+
+local chunk, err = loadstring(CORE_CODE)
+if chunk then
+	chunk()
+else
+	warn("[WELL] " .. tostring(err))
+end
